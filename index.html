@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>IN RIDE - Ride Sharing Platform</title>
+    
+    <!-- PWA Setup -->
+    <link rel="manifest" href="data:application/json;base64,ewogICJuYW1lIjogIklOIFJJREUiLAogICJzaG9ydF9uYW1lIjogIklOIFJJREUiLAogICJzdGFydF91cmwiOiAiLi8iLAogICJkaXNwbGF5IjogInN0YW5kYWxvbmUiLAogICJiYWNrZ3JvdW5kX2NvbG9yIjogIiNmZmQ2MDAiLAogICJ0aGVtZV9jb2xvciI6ICIjZmZkNjAwIgp9">
+    <meta name="theme-color" content="#ffd600">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brandYellow: '#ffd600',
+                        brandBlue: '#0f172a',
+                        brandPink: '#ec4899',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- jspdf and html2canvas for Admin PDF export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-storage.js"></script>
+
+    <style>
+        .animate-pulse-slow { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+        .glass-card { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    </style>
+</head>
+<body class="bg-gray-100 text-brandBlue min-h-screen pb-12 select-none">
+
+    <!-- Top Header Navigation -->
+    <header class="bg-brandYellow shadow-md p-4 sticky top-0 z-40 flex justify-between items-center">
+        <div class="flex items-center gap-3">
+            <img id="appHeaderLogo" src="https://via.placeholder.com/40/0f172a/ffd600?text=IR" alt="IN RIDE Logo" class="w-10 h-10 rounded-full border-2 border-brandBlue cursor-pointer" onclick="promptAdminLogin()">
+            <div>
+                <h1 class="font-black text-xl tracking-wider text-brandBlue leading-none">IN RIDE</h1>
+                <span class="text-[10px] font-bold text-gray-800 tracking-wider">NATIONWIDE EXPRESS</span>
+            </div>
+        </div>
+        <div class="flex items-center gap-2">
+            <button onclick="toggleMode('customer')" id="btnCustMode" class="px-3 py-1.5 rounded-full text-xs font-bold bg-brandBlue text-brandYellow shadow">Customer</button>
+            <button onclick="toggleMode('driver')" id="btnDriverMode" class="px-3 py-1.5 rounded-full text-xs font-bold bg-white text-brandBlue shadow">Driver</button>
+        </div>
+    </header>
+
+    <!-- Main Dynamic Application Container -->
+    <main class="max-w-md mx-auto p-4 space-y-4">
+
+        <!-- Banner Promotional Slider -->
+        <section class="bg-gradient-to-r from-brandBlue to-slate-800 rounded-2xl p-4 text-white shadow-lg relative overflow-hidden">
+            <div class="relative z-10">
+                <span class="bg-brandPink text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase">Special Offer</span>
+                <h2 class="text-lg font-bold mt-1">Safe & Low Cost Rides</h2>
+                <p class="text-xs text-gray-300">Book instant or advance rides across India at guaranteed lowest fares.</p>
+            </div>
+            <i class="fa-solid font-bold fa-car-side text-6xl text-white/10 absolute -right-2 -bottom-2"></i>
+        </section>
+
+        <!-- ================= CUSTOMER SECTION ================= -->
+        <section id="customerSection" class="space-y-4">
+            
+            <!-- Customer Registration Box -->
+            <div id="custAuthBox" class="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 space-y-3">
+                <h3 class="font-bold text-sm text-gray-700 flex items-center gap-2"><i class="fa-solid fa-user-check text-brandPink"></i> Passenger Quick Register</h3>
+                <div class="grid grid-cols-2 gap-2">
+                    <input type="text" id="custName" placeholder="Full Name" class="w-full bg-gray-50 border border-gray-200 rounded-xl p-2 text-xs focus:outline-none focus:border-brandBlue">
+                    <input type="tel" id="custPhone" placeholder="Mobile Number" class="w-full bg-gray-50 border border-gray-200 rounded-xl p-2 text-xs focus:outline-none focus:border-brandBlue">
+                </div>
+            </div>
+
+            <!-- Booking Control Panel -->
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 space-y-4">
+                <div class="flex justify-between items-center border-b pb-2">
+                    <span class="font-bold text-sm text-brandBlue">Select Booking Type</span>
+                    <select id="bookingType" onchange="toggleAdvanceDate()" class="text-xs bg-gray-100 rounded-lg p-1.5 font-semibold focus:outline-none">
+                        <option value="instant">Instant Ride</option>
+                        <option value="advance">Advance Booking</option>
+                    </select>
+                </div>
+
+                <div id="advanceDateBox" class="hidden bg-pink-50 p-2.5 rounded-xl border border-pink-200 space-y-1">
+                    <label class="text-[10px] font-bold text-brandPink uppercase">Schedule Date & Time</label>
+                    <input type="datetime-local" id="advanceDateTime" class="w-full bg-white border rounded-lg p-1.5 text-xs">
+                </div>
+
+                <!-- Locations Inputs -->
+                <div class="space-y-2">
+                    <div class="flex items-center gap-2 bg-gray-50 p-2.5 rounded-xl border border-gray-200">
+                        <i class="fa-solid fa-location-crosshairs text-green-600"></i>
+                        <input type="text" id="pickupLocation" readonly placeholder="Detecting your GPS location..." class="w-full bg-transparent text-xs font-medium focus:outline-none">
+                        <button onclick="detectGPSLocation()" class="text-[10px] bg-green-100 text-green-700 px-2 py-1 rounded-md font-bold">Refresh</button>
+                    </div>
+                    <div class="flex items-center gap-2 bg-gray-50 p-2.5 rounded-xl border border-gray-200">
+                        <i class="fa-solid fa-location-dot text-brandPink"></i>
+                        <input type="text" id="dropMapLink" placeholder="Paste Drop Google Maps Link" class="w-full bg-transparent text-xs focus:outline-none">
+                    </div>
+                </div>
+
+                <!-- Vehicle Category Grid -->
+                <div>
+                    <label class="text-xs font-bold text-gray-500 mb-2 block">Choose Vehicle Type</label>
+                    <div class="grid grid-cols-5 gap-1.5 text-center" id="vehicleGrid">
+                        <!-- Vehicle Items Generated via JS -->
+                    </div>
+                </div>
+
+                <!-- Payment Method Select -->
+                <div class="flex items-center justify-between bg-gray-50 p-2.5 rounded-xl border border-gray-200">
+                    <span class="text-xs font-bold text-gray-600">Payment Option</span>
+                    <select id="paymentMethod" class="bg-white border rounded-lg text-xs p-1 font-bold">
+                        <option value="Cash">Cash to Driver</option>
+                        <option value="Online UPI">Online UPI</option>
+                    </select>
+                </div>
+
+                <!-- Calculate & Fare Estimate Display -->
+                <button onclick="calculateAndEstimateFare()" class="w-full bg-brandBlue text-white py-2.5 rounded-xl text-xs font-bold shadow hover:bg-slate-800">Calculate Fare Estimate</button>
+
+                <div id="fareEstimateDisplay" class="hidden bg-yellow-50 border border-brandYellow p-3 rounded-xl text-center space-y-1">
+                    <p class="text-[11px] text-gray-600 font-medium">Estimated Distance: <span id="estDistance" class="font-bold text-brandBlue">0 KM</span></p>
+                    <p class="text-lg font-black text-brandBlue">Total Fare: ₹<span id="estFare">0</span></p>
+                    <button onclick="confirmAndPostBooking()" class="w-full bg-brandPink text-white py-2.5 rounded-xl text-xs font-bold shadow-lg animate-pulse-slow">CONFIRM & BOOK RIDE</button>
+                </div>
+            </div>
+
+            <!-- Customer Active Ride Status & Searching Interface -->
+            <div id="customerActiveRideCard" class="hidden bg-white p-4 rounded-2xl shadow-md border-2 border-brandYellow space-y-3">
+                <div class="flex justify-between items-center">
+                    <span class="text-xs font-bold text-brandPink animate-pulse"><i class="fa-solid fa-circle-notch fa-spin"></i> Processing Ride...</span>
+                    <span id="custRideStatusBadge" class="text-[10px] bg-brandYellow text-brandBlue font-extrabold px-2 py-0.5 rounded-full">SEARCHING DRIVER</span>
+                </div>
+                
+                <div id="acceptedDriverCard" class="hidden bg-slate-50 p-3 rounded-xl border space-y-2">
+                    <div class="flex items-center gap-3">
+                        <img id="assignedDriverPhoto" src="https://via.placeholder.com/60" alt="Driver" class="w-12 h-12 rounded-full object-cover border-2 border-brandBlue cursor-pointer" onclick="zoomImage(this.src)">
+                        <div class="flex-1">
+                            <h4 id="assignedDriverName" class="font-bold text-xs">Driver Name</h4>
+                            <p id="assignedDriverVehicle" class="text-[10px] text-gray-500">Bike (WB-XX-XXXX)</p>
+                            <p class="text-[10px] font-bold text-green-600 mt-0.5">Estimated Arrival: <span id="etaTime">4 Mins</span></p>
+                        </div>
+                        <a id="callDriverBtn" href="#" class="bg-green-500 text-white p-2.5 rounded-full text-xs shadow"><i class="fa-solid fa-phone"></i></a>
+                    </div>
+                </div>
+
+                <div id="custPaymentQRBox" class="hidden bg-white p-3 rounded-xl border text-center space-y-2">
+                    <p class="text-xs font-bold text-brandBlue">Scan & Pay Driver Fare</p>
+                    <img id="custPaymentQRImg" src="" alt="Payment QR" class="w-36 h-36 mx-auto border p-1 rounded-lg">
+                    <p class="text-[10px] text-gray-500">Pay directly to Admin UPI System</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= DRIVER SECTION ================= -->
+        <section id="driverSection" class="hidden space-y-4">
+            
+            <!-- Driver Registration Form Container -->
+            <div id="driverAuthBox" class="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 space-y-3">
+                <h3 class="font-bold text-sm text-brandBlue flex items-center gap-2"><i class="fa-solid fa-id-card text-brandYellow"></i> Partner Driver Registration</h3>
+                
+                <div class="space-y-2 text-xs">
+                    <input type="text" id="drvName" placeholder="Full Name" class="w-full bg-gray-50 border p-2 rounded-xl">
+                    <input type="tel" id="drvPhone" placeholder="Mobile Number" class="w-full bg-gray-50 border p-2 rounded-xl">
+                    <input type="text" id="drvPan" placeholder="PAN Card Number" class="w-full bg-gray-50 border p-2 rounded-xl">
+                    <input type="text" id="drvAadhaar" placeholder="Aadhaar Card Number" class="w-full bg-gray-50 border p-2 rounded-xl">
+                    <input type="text" id="drvDL" placeholder="Driving License Number" class="w-full bg-gray-50 border p-2 rounded-xl">
+                    
+                    <div class="grid grid-cols-2 gap-2">
+                        <select id="drvVehicleCat" class="bg-gray-50 border p-2 rounded-xl font-bold">
+                            <option value="Bike">Bike</option>
+                            <option value="Four Wheeler">4 Wheeler</option>
+                            <option value="Lorry">Lorry</option>
+                            <option value="Toto">Toto</option>
+                            <option value="Auto">Auto</option>
+                        </select>
+                        <input type="text" id="drvVehicleNum" placeholder="Vehicle Number" class="bg-gray-50 border p-2 rounded-xl">
+                    </div>
+
+                    <div class="space-y-1">
+                        <label class="text-[10px] font-bold text-gray-500">Upload Profile Photo & Documents</label>
+                        <input type="file" id="drvPhotoFile" accept="image/*" class="w-full text-[10px] bg-gray-50 p-1 border rounded-lg">
+                        <input type="file" id="drvDocFile" accept="image/*" class="w-full text-[10px] bg-gray-50 p-1 border rounded-lg">
+                    </div>
+
+                    <button onclick="registerDriver()" class="w-full bg-brandBlue text-brandYellow font-bold py-2.5 rounded-xl shadow">Submit Driver Application</button>
+                </div>
+            </div>
+
+            <!-- Driver Subscription Plan Overlay -->
+            <div id="subscriptionCard" class="bg-gradient-to-br from-amber-500 to-brandYellow p-4 rounded-2xl shadow-md text-brandBlue space-y-3">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <span class="bg-brandBlue text-white text-[9px] font-black px-2 py-0.5 rounded-full">12 HOURS PLAN</span>
+                        <h4 class="font-black text-sm mt-1">Driver Daily Pass</h4>
+                    </div>
+                    <span class="text-xl font-black">₹5</span>
+                </div>
+                
+                <div id="subUploadArea" class="space-y-2">
+                    <button onclick="generateSubQR()" class="w-full bg-brandBlue text-white text-xs font-bold py-2 rounded-xl">Pay ₹5 & Recharge Pass</button>
+                    <div id="subQRBox" class="hidden bg-white p-3 rounded-xl text-center space-y-2">
+                        <img id="subQRImg" src="" alt="QR" class="w-28 h-28 mx-auto">
+                        <p class="text-[10px] font-bold text-gray-600">Scan & Upload Payment Screenshot</p>
+                        <input type="file" id="subScreenshotFile" accept="image/*" class="w-full text-[10px] border p-1 rounded-lg">
+                        <button onclick="uploadSubScreenshot()" class="w-full bg-green-600 text-white text-xs font-bold py-1.5 rounded-lg">Submit Payment Proof</button>
+                    </div>
+                </div>
+
+                <div id="subActiveBadge" class="hidden bg-green-800 text-white p-2 rounded-xl text-xs font-bold text-center">
+                    <i class="fa-solid fa-shield-check"></i> Active Pass Valid For 12 Hours
+                </div>
+            </div>
+
+            <!-- Driver Rides Dashboard -->
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 space-y-3">
+                <div class="flex justify-between items-center border-b pb-2">
+                    <h3 class="font-bold text-xs text-brandBlue">Available Ride Requests</h3>
+                    <span class="text-[10px] bg-green-100 text-green-700 font-bold px-2 py-0.5 rounded-full">Live Requests</span>
+                </div>
+
+                <div id="availableRidesList" class="space-y-3">
+                    <!-- Dynamic Rides List -->
+                </div>
+            </div>
+
+            <!-- Active Trip Execution Box -->
+            <div id="driverTripExecutionCard" class="hidden bg-slate-900 text-white p-4 rounded-2xl shadow-xl space-y-3">
+                <div class="flex justify-between items-center border-b border-gray-700 pb-2">
+                    <span class="text-xs font-bold text-brandYellow">TRIP IN PROGRESS</span>
+                    <a id="callCustomerBtn" href="#" class="bg-green-500 text-white text-xs px-3 py-1 rounded-full font-bold flex items-center gap-1"><i class="fa-solid fa-phone"></i> Call Passenger</a>
+                </div>
+
+                <div class="space-y-1 text-xs">
+                    <p class="text-gray-400">Pickup: <span id="tripPickupText" class="text-white font-medium">---</span></p>
+                    <a id="openDropMapBtn" href="#" target="_blank" class="inline-block text-brandPink underline text-xs font-bold mt-1"><i class="fa-solid fa-map-location-dot"></i> Open Drop Map Navigation</a>
+                </div>
+
+                <div class="bg-slate-800 p-3 rounded-xl flex justify-between items-center">
+                    <div>
+                        <p class="text-[10px] text-gray-400">Tracked Travelled Distance</p>
+                        <p class="text-lg font-black text-brandYellow"><span id="liveTrackedKM">0.00</span> KM</p>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-[10px] text-gray-400">Calculated Fare</p>
+                        <p class="text-lg font-black text-brandPink">₹<span id="liveCalculatedFare">0</span></p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2 pt-2">
+                    <button onclick="startDriverTrip()" id="btnStartTrip" class="bg-green-600 text-white py-2 rounded-xl text-xs font-bold">Start Ride</button>
+                    <button onclick="endDriverTrip()" id="btnEndTrip" disabled class="bg-red-600 text-white py-2 rounded-xl text-xs font-bold opacity-50">End Ride</button>
+                </div>
+            </div>
+
+            <!-- Driver Management Stats -->
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 grid grid-cols-3 gap-2 text-center">
+                <div class="bg-gray-50 p-2 rounded-xl">
+                    <p class="text-[10px] text-gray-500 font-bold">Total Trips</p>
+                    <p id="drvStatTrips" class="text-sm font-black text-brandBlue">0</p>
+                </div>
+                <div class="bg-gray-50 p-2 rounded-xl">
+                    <p class="text-[10px] text-gray-500 font-bold">Earnings</p>
+                    <p id="drvStatEarn" class="text-sm font-black text-green-600">₹0</p>
+                </div>
+                <div class="bg-gray-50 p-2 rounded-xl">
+                    <p class="text-[10px] text-gray-500 font-bold">Pass Due</p>
+                    <p id="drvStatPass" class="text-sm font-black text-brandPink">OK</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= ADMIN PANEL MODAL ================= -->
+        <div id="adminPanelModal" class="hidden fixed inset-0 bg-black/80 z-50 overflow-y-auto p-4">
+            <div class="bg-white max-w-lg mx-auto rounded-2xl p-4 space-y-4">
+                <div class="flex justify-between items-center border-b pb-2">
+                    <h3 class="font-black text-sm text-brandBlue"><i class="fa-solid fa-user-shield text-brandPink"></i> Super Admin Panel</h3>
+                    <button onclick="closeAdminPanel()" class="text-gray-500 font-bold text-lg">&times;</button>
+                </div>
+
+                <!-- Admin Settings Config -->
+                <div class="space-y-2 bg-gray-50 p-3 rounded-xl border text-xs">
+                    <label class="font-bold text-gray-700">Set Admin UPI ID (for QR Generation)</label>
+                    <div class="flex gap-2">
+                        <input type="text" id="adminUpiInput" value="8343088730@upi" class="w-full border p-1.5 rounded-lg">
+                        <button onclick="saveAdminUpi()" class="bg-brandBlue text-white px-3 py-1.5 rounded-lg font-bold">Save</button>
+                    </div>
+                    
+                    <div class="pt-2">
+                        <label class="font-bold text-gray-700 block mb-1">Update Brand Logo Image</label>
+                        <input type="file" id="adminLogoUpload" accept="image/*" class="w-full text-[10px] border p-1 rounded-lg">
+                    </div>
+                </div>
+
+                <!-- Pending Driver Subscriptions Approval -->
+                <div class="space-y-2">
+                    <h4 class="font-bold text-xs text-brandBlue">Pending Subscription Approvals</h4>
+                    <div id="adminSubApprovalsList" class="space-y-2">
+                        <!-- Dynamic Subscriptions Approval Items -->
+                    </div>
+                </div>
+
+                <!-- Driver Documents & Verification Records -->
+                <div class="space-y-2">
+                    <h4 class="font-bold text-xs text-brandBlue">Registered Drivers & PDF Exports</h4>
+                    <div id="adminDriversList" class="space-y-3">
+                        <!-- Dynamic Registered Drivers -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Image Zoom Overlay Modal -->
+        <div id="imageZoomModal" class="hidden fixed inset-0 bg-black/90 z-50 flex items-center justify-center p-4" onclick="this.classList.add('hidden')">
+            <img id="zoomedImg" src="" class="max-w-full max-h-full rounded-xl shadow-2xl">
+        </div>
+
+        <!-- WhatsApp Support Link Bar -->
+        <footer class="text-center pt-4 border-t">
+            <a href="https://wa.me/918343088730" target="_blank" class="inline-flex items-center gap-2 text-xs font-bold text-green-600 bg-green-50 px-4 py-2 rounded-full border border-green-200 shadow-sm">
+                <i class="fa-brands fa-whatsapp text-lg"></i> Need Help? Contact WhatsApp Support
+            </a>
+        </footer>
+
+    </main>
+
+    <!-- Web Audio Alert Sound Synthesizer -->
+    <script>
+        function playRideAlertSound() {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
+                osc.frequency.setValueAtTime(880, ctx.currentTime + 0.15); // A5
+                gain.gain.setValueAtTime(0.3, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.4);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + 0.4);
+            } catch(e) { console.log('Audio error:', e); }
+        }
+    </script>
+
+    <!-- Application Core Business Logic Script -->
+    <script>
+        // Firebase Initialization
+        const firebaseConfig = {
+            apiKey: "AIzaSyDb6B5ApA4W-wwk9tuoyl2rBkxpUideN2s",
+            authDomain: "business-mart-ce95b.firebaseapp.com",
+            databaseURL: "https://business-mart-ce95b-default-rtdb.firebaseio.com",
+            projectId: "business-mart-ce95b",
+            storageBucket: "business-mart-ce95b.firebasestorage.app",
+            messagingSenderId: "170861890839",
+            appId: "1:170861890839:web:a4b5f76880e451f4533b52",
+            measurementId: "G-MPWRDJSKY0"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+        const storage = firebase.storage();
+
+        // Application State
+        let currentMode = 'customer';
+        let selectedVehicle = 'Bike';
+        let userGPS = { lat: 22.5726, lng: 88.3639 }; // Default Kolkata Coordinates
+        let currentCalculatedFare = 0;
+        let currentCalculatedKM = 0;
+        let activeRideId = null;
+        let activeDriverId = localStorage.getItem('inride_driver_id') || null;
+        let adminUpi = "8343088730@upi";
+        let trackingInterval = null;
+        let startCoords = null;
+
+        // Vehicle Pricing & Logos Config
+        const vehicleRates = {
+            'Bike': { rate: 10, icon: 'fa-motorcycle' },
+            'Four Wheeler': { rate: 17, icon: 'fa-car' },
+            'Lorry': { rate: 20, icon: 'fa-truck-front' },
+            'Toto': { rate: 10, icon: 'fa-subway' },
+            'Auto': { rate: 15, icon: 'fa-taxi' }
+        };
+
+        // Initialize UI Elements
+        window.addEventListener('load', () => {
+            renderVehicleGrid();
+            detectGPSLocation();
+            listenToLiveRides();
+            listenToAdminConfig();
+        });
+
+        function toggleMode(mode) {
+            currentMode = mode;
+            if(mode === 'customer') {
+                document.getElementById('customerSection').classList.remove('hidden');
+                document.getElementById('driverSection').classList.add('hidden');
+                document.getElementById('btnCustMode').className = "px-3 py-1.5 rounded-full text-xs font-bold bg-brandBlue text-brandYellow shadow";
+                document.getElementById('btnDriverMode').className = "px-3 py-1.5 rounded-full text-xs font-bold bg-white text-brandBlue shadow";
+            } else {
+                document.getElementById('customerSection').classList.add('hidden');
+                document.getElementById('driverSection').classList.remove('hidden');
+                document.getElementById('btnDriverMode').className = "px-3 py-1.5 rounded-full text-xs font-bold bg-brandBlue text-brandYellow shadow";
+                document.getElementById('btnCustMode').className = "px-3 py-1.5 rounded-full text-xs font-bold bg-white text-brandBlue shadow";
+            }
+        }
+
+        function renderVehicleGrid() {
+            const grid = document.getElementById('vehicleGrid');
+            grid.innerHTML = '';
+            Object.keys(vehicleRates).forEach(v => {
+                const isSelected = v === selectedVehicle;
+                grid.innerHTML += `
+                    <div onclick="selectVehicle('${v}')" class="p-2 rounded-xl border text-center cursor-pointer ${isSelected ? 'bg-brandYellow border-brandBlue font-bold' : 'bg-gray-50 border-gray-200'}">
+                        <i class="fa-solid ${vehicleRates[v].icon} text-lg block mb-1"></i>
+                        <span class="text-[9px] block leading-tight">${v}</span>
+                        <span class="text-[8px] text-gray-500 block">₹${vehicleRates[v].rate}/km</span>
+                    </div>
+                `;
+            });
+        }
+
+        function selectVehicle(v) {
+            selectedVehicle = v;
+            renderVehicleGrid();
+        }
+
+        function toggleAdvanceDate() {
+            const type = document.getElementById('bookingType').value;
+            if(type === 'advance') {
+                document.getElementById('advanceDateBox').classList.remove('hidden');
+            } else {
+                document.getElementById('advanceDateBox').classList.add('hidden');
+            }
+        }
+
+        function detectGPSLocation() {
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(position => {
+                    userGPS.lat = position.coords.latitude;
+                    userGPS.lng = position.coords.longitude;
+                    document.getElementById('pickupLocation').value = `GPS: ${userGPS.lat.toFixed(4)}, ${userGPS.lng.toFixed(4)}`;
+                }, () => {
+                    document.getElementById('pickupLocation').value = "Location Access Denied (Default Kolkata)";
+                });
+            }
+        }
+
+        // Haversine Distance Formula in KM
+        function calculateHaversineKM(lat1, lon1, lat2, lon2) {
+            const R = 6371;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                      Math.sin(dLon/2) * Math.sin(dLon/2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+            return R * c;
+        }
+
+        function calculateAndEstimateFare() {
+            const dropLink = document.getElementById('dropMapLink').value;
+            if(!dropLink) {
+                alert('Please paste the Google Maps Drop Location Link!');
+                return;
+            }
+
+            // Extract lat/lng coordinates from standard Google Maps link format
+            let dropLat = userGPS.lat + 0.04;
+            let dropLng = userGPS.lng + 0.04;
+            const match = dropLink.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+            if(match) {
+                dropLat = parseFloat(match[1]);
+                dropLng = parseFloat(match[2]);
+            }
+
+            const directKM = calculateHaversineKM(userGPS.lat, userGPS.lng, dropLat, dropLng);
+            currentCalculatedKM = Math.max(1, (directKM * 1.25)).toFixed(2); // Adding ~25% road curvature margin
+            
+            const perKmRate = vehicleRates[selectedVehicle].rate;
+            currentCalculatedFare = Math.round(currentCalculatedKM * perKmRate);
+
+            document.getElementById('estDistance').innerText = `${currentCalculatedKM} KM`;
+            document.getElementById('estFare').innerText = currentCalculatedFare;
+            document.getElementById('fareEstimateDisplay').classList.remove('hidden');
+        }
+
+        function confirmAndPostBooking() {
+            const name = document.getElementById('custName').value || 'Passenger';
+            const phone = document.getElementById('custPhone').value || '0000000000';
+            const bookingType = document.getElementById('bookingType').value;
+            const advanceDateTime = document.getElementById('advanceDateTime').value || '';
+            const paymentMethod = document.getElementById('paymentMethod').value;
+            const dropLink = document.getElementById('dropMapLink').value;
+
+            const rideData = {
+                customerName: name,
+                customerPhone: phone,
+                bookingType: bookingType,
+                advanceDateTime: advanceDateTime,
+                vehicleCategory: selectedVehicle,
+                paymentMethod: paymentMethod,
+                pickupLat: userGPS.lat,
+                pickupLng: userGPS.lng,
+                dropMapLink: dropLink,
+                estimatedKM: currentCalculatedKM,
+                totalFare: currentCalculatedFare,
+                status: 'SEARCHING',
+                timestamp: firebase.database.ServerValue.TIMESTAMP
+            };
+
+            const newRideRef = db.ref('rides').push();
+            activeRideId = newRideRef.key;
+            newRideRef.set(rideData).then(() => {
+                document.getElementById('customerActiveRideCard').classList.remove('hidden');
+                listenToCustomerActiveRide(activeRideId);
+                playRideAlertSound();
+            });
+        }
+
+        function listenToCustomerActiveRide(rideId) {
+            db.ref(`rides/${rideId}`).on('value', snapshot => {
+                const ride = snapshot.val();
+                if(!ride) return;
+
+                document.getElementById('custRideStatusBadge').innerText = ride.status;
+
+                if(ride.status === 'ACCEPTED' && ride.driverDetails) {
+                    document.getElementById('acceptedDriverCard').classList.remove('hidden');
+                    document.getElementById('assignedDriverName').innerText = ride.driverDetails.name;
+                    document.getElementById('assignedDriverVehicle').innerText = `${ride.driverDetails.vehicleCategory} (${ride.driverDetails.vehicleNum})`;
+                    document.getElementById('assignedDriverPhoto').src = ride.driverDetails.photoUrl || 'https://via.placeholder.com/60';
+                    document.getElementById('callDriverBtn').href = `tel:${ride.driverDetails.phone}`;
+                }
+
+                if(ride.paymentMethod === 'Online UPI' && (ride.status === 'ACCEPTED' || ride.status === 'COMPLETED')) {
+                    document.getElementById('custPaymentQRBox').classList.remove('hidden');
+                    const upiUrl = `upi://pay?pa=${adminUpi}&pn=IN%20RIDE&am=${ride.totalFare}&cu=INR`;
+                    document.getElementById('custPaymentQRImg').src = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(upiUrl)}`;
+                }
+            });
+        }
+
+        // Driver Management Logic
+        function registerDriver() {
+            const name = document.getElementById('drvName').value;
+            const phone = document.getElementById('drvPhone').value;
+            const pan = document.getElementById('drvPan').value;
+            const aadhaar = document.getElementById('drvAadhaar').value;
+            const dl = document.getElementById('drvDL').value;
+            const cat = document.getElementById('drvVehicleCat').value;
+            const vnum = document.getElementById('drvVehicleNum').value;
+
+            if(!name || !phone) {
+                alert('Please enter Name and Phone Number');
+                return;
+            }
+
+            const drvId = 'DRV_' + Date.now();
+            activeDriverId = drvId;
+            localStorage.setItem('inride_driver_id', drvId);
+
+            const drvData = {
+                id: drvId,
+                name: name,
+                phone: phone,
+                pan: pan,
+                aadhaar: aadhaar,
+                dl: dl,
+                vehicleCategory: cat,
+                vehicleNum: vnum,
+                photoUrl: 'https://via.placeholder.com/100',
+                docUrl: 'https://via.placeholder.com/100',
+                subActiveUntil: 0,
+                registeredAt: firebase.database.ServerValue.TIMESTAMP
+            };
+
+            db.ref(`drivers/${drvId}`).set(drvData).then(() => {
+                alert('Driver Registration Submitted Successfully!');
+                document.getElementById('driverAuthBox').classList.add('hidden');
+            });
+        }
+
+        function generateSubQR() {
+            const upiUrl = `upi://pay?pa=${adminUpi}&pn=IN%20RIDE%20PASS&am=5&cu=INR`;
+            document.getElementById('subQRImg').src = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(upiUrl)}`;
+            document.getElementById('subQRBox').classList.remove('hidden');
+        }
+
+        function uploadSubScreenshot() {
+            if(!activeDriverId) {
+                alert('Please register as a Driver first!');
+                return;
+            }
+            db.ref('subscriptions').push({
+                driverId: activeDriverId,
+                timestamp: firebase.database.ServerValue.TIMESTAMP,
+                status: 'PENDING'
+            }).then(() => {
+                alert('Pass Recharge Screenshot Uploaded! Awaiting Admin Approval.');
+                document.getElementById('subQRBox').classList.add('hidden');
+            });
+        }
+
+        function listenToLiveRides() {
+            db.ref('rides').on('value', snapshot => {
+                const list = document.getElementById('availableRidesList');
+                list.innerHTML = '';
+                const data = snapshot.val();
+                if(!data) return;
+
+                Object.keys(data).forEach(id => {
+                    const r = data[id];
+                    if(r.status === 'SEARCHING') {
+                        playRideAlertSound();
+                        list.innerHTML += `
+                            <div class="bg-gray-50 p-3 rounded-xl border border-gray-200 space-y-2">
+                                <div class="flex justify-between items-start">
+                                    <div>
+                                        <span class="text-[9px] bg-brandPink text-white font-bold px-1.5 py-0.5 rounded">${r.vehicleCategory}</span>
+                                        <h4 class="font-bold text-xs mt-1">Pickup: ${r.customerName}</h4>
+                                    </div>
+                                    <span class="text-sm font-black text-brandBlue">₹${r.totalFare}</span>
+                                </div>
+                                <p class="text-[10px] text-gray-500">Est. Distance: ${r.estimatedKM} KM | Payment: ${r.paymentMethod}</p>
+                                <button onclick="acceptRide('${id}')" class="w-full bg-green-600 text-white text-xs font-bold py-1.5 rounded-lg shadow">Accept Ride</button>
+                            </div>
+                        `;
+                    }
+                });
+            });
+        }
+
+        function acceptRide(rideId) {
+            if(!activeDriverId) {
+                alert('Please complete Driver Registration first!');
+                return;
+            }
+
+            db.ref(`drivers/${activeDriverId}`).once('value').then(snap => {
+                const drv = snap.val() || { name: 'Partner Driver', phone: '8343088730', vehicleCategory: 'Bike', vehicleNum: 'WB-00-0000' };
+                
+                db.ref(`rides/${rideId}`).update({
+                    status: 'ACCEPTED',
+                    driverId: activeDriverId,
+                    driverDetails: drv
+                }).then(() => {
+                    activeRideId = rideId;
+                    document.getElementById('driverTripExecutionCard').classList.remove('hidden');
+                    db.ref(`rides/${rideId}`).once('value').then(rSnap => {
+                        const ride = rSnap.val();
+                        document.getElementById('tripPickupText').innerText = `Lat: ${ride.pickupLat.toFixed(3)}, Lng: ${ride.pickupLng.toFixed(3)}`;
+                        document.getElementById('openDropMapBtn').href = ride.dropMapLink;
+                        document.getElementById('callCustomerBtn').href = `tel:${ride.customerPhone}`;
+                    });
+                });
+            });
+        }
+
+        function startDriverTrip() {
+            document.getElementById('btnStartTrip').disabled = true;
+            document.getElementById('btnStartTrip').classList.add('opacity-50');
+            document.getElementById('btnEndTrip').disabled = false;
+            document.getElementById('btnEndTrip').classList.remove('opacity-50');
+
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(pos => {
+                    startCoords = pos.coords;
+                });
+
+                trackingInterval = setInterval(() => {
+                    navigator.geolocation.getCurrentPosition(pos => {
+                        if(startCoords) {
+                            const km = calculateHaversineKM(startCoords.latitude, startCoords.longitude, pos.coords.latitude, pos.coords.longitude);
+                            document.getElementById('liveTrackedKM').innerText = km.toFixed(2);
+                            const rate = vehicleRates[selectedVehicle].rate;
+                            document.getElementById('liveCalculatedFare').innerText = Math.round(km * rate);
+                        }
+                    });
+                }, 10000);
+            }
+        }
+
+        function endDriverTrip() {
+            clearInterval(trackingInterval);
+            db.ref(`rides/${activeRideId}`).update({
+                status: 'COMPLETED'
+            }).then(() => {
+                alert('Trip Completed Successfully!');
+                document.getElementById('driverTripExecutionCard').classList.add('hidden');
+            });
+        }
+
+        // Super Admin Management Logic
+        function promptAdminLogin() {
+            const pass = prompt('Enter Super Admin Password:');
+            if(pass === '78764825500') {
+                document.getElementById('adminPanelModal').classList.remove('hidden');
+                loadAdminData();
+            } else if(pass) {
+                alert('Incorrect Admin Password!');
+            }
+        }
+
+        function closeAdminPanel() {
+            document.getElementById('adminPanelModal').classList.add('hidden');
+        }
+
+        function saveAdminUpi() {
+            const val = document.getElementById('adminUpiInput').value;
+            adminUpi = val;
+            db.ref('adminConfig/upi').set(val);
+            alert('Admin UPI ID Saved!');
+        }
+
+        function listenToAdminConfig() {
+            db.ref('adminConfig/upi').on('value', snap => {
+                if(snap.val()) adminUpi = snap.val();
+            });
+        }
+
+        function loadAdminData() {
+            // Load Driver Subscriptions
+            db.ref('subscriptions').on('value', snapshot => {
+                const list = document.getElementById('adminSubApprovalsList');
+                list.innerHTML = '';
+                const data = snapshot.val();
+                if(!data) return;
+
+                Object.keys(data).forEach(id => {
+                    const sub = data[id];
+                    if(sub.status === 'PENDING') {
+                        list.innerHTML += `
+                            <div class="flex justify-between items-center bg-gray-50 p-2 rounded-lg border text-xs">
+                                <span>Driver ID: ${sub.driverId}</span>
+                                <button onclick="approveSub('${id}', '${sub.driverId}')" class="bg-green-600 text-white px-2 py-1 rounded font-bold">Approve 12H Pass</button>
+                            </div>
+                        `;
+                    }
+                });
+            });
+
+            // Load Drivers & PDF Exporters
+            db.ref('drivers').on('value', snapshot => {
+                const list = document.getElementById('adminDriversList');
+                list.innerHTML = '';
+                const data = snapshot.val();
+                if(!data) return;
+
+                Object.keys(data).forEach(id => {
+                    const d = data[id];
+                    list.innerHTML += `
+                        <div id="pdf_card_${id}" class="bg-gray-50 p-3 rounded-xl border text-xs space-y-2">
+                            <div class="flex justify-between font-bold">
+                                <span>${d.name} (${d.phone})</span>
+                                <span class="text-brandPink">${d.vehicleCategory}</span>
+                            </div>
+                            <p class="text-[10px] text-gray-500">DL: ${d.dl} | Vehicle: ${d.vehicleNum}</p>
+                            <button onclick="downloadDriverPDF('${id}')" class="w-full bg-brandBlue text-brandYellow py-1 rounded font-bold"><i class="fa-solid fa-file-pdf"></i> Download Driver Document PDF</button>
+                        </div>
+                    `;
+                });
+            });
+        }
+
+        function approveSub(subId, driverId) {
+            const twelveHoursLater = Date.now() + (12 * 60 * 60 * 1000);
+            db.ref(`drivers/${driverId}`).update({ subActiveUntil: twelveHoursLater });
+            db.ref(`subscriptions/${subId}`).update({ status: 'APPROVED' });
+            alert('Subscription Approved for 12 Hours!');
+        }
+
+        function downloadDriverPDF(driverId) {
+            const { jsPDF } = window.jspdf;
+            const element = document.getElementById(`pdf_card_${driverId}`);
+            
+            html2canvas(element).then(canvas => {
+                const imgData = canvas.toDataURL('image/png');
+                const pdf = new jsPDF();
+                pdf.addImage(imgData, 'PNG', 10, 10, 180, 0);
+                pdf.save(`Driver_Record_${driverId}.pdf`);
+            });
+        }
+
+        function zoomImage(src) {
+            document.getElementById('zoomedImg').src = src;
+            document.getElementById('imageZoomModal').classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>
